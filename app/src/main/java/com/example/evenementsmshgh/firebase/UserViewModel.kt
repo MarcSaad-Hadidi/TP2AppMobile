@@ -7,6 +7,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.flow.MutableStateFlow
+import com.example.evenementsmshgh.data.Event
 
 class UserViewModel : ViewModel() {
 
@@ -18,11 +19,21 @@ class UserViewModel : ViewModel() {
     val message = MutableStateFlow<Int?>(null)
     val criteriaMessage = MutableStateFlow<Int?>(null)
 
+    val previousName = MutableStateFlow<String?>(null)
+    val previousCriteria = MutableStateFlow<SearchCriteria?>(null)
+    val favoriteMessage = MutableStateFlow<Int?>(null)
+    private var previousFavorite: Event? = null
+    private var undoFavoriteAdd = false
+
     fun loadProfile() {
         profile.value = null
         message.value = null
         criteriaMessage.value = null
         loading.value = false
+        previousName.value = null
+        previousCriteria.value = null
+        favoriteMessage.value = null
+        previousFavorite = null
 
         val user = auth.currentUser ?: return
 
@@ -75,7 +86,7 @@ class UserViewModel : ViewModel() {
             }
     }
 
-    fun updateName(name: String) {
+    fun updateName(name: String, allowUndo: Boolean = true) {
         val user = auth.currentUser ?: return
         val oldProfile = profile.value ?: return
 
@@ -83,6 +94,7 @@ class UserViewModel : ViewModel() {
 
         loading.value = true
         message.value = null
+        previousName.value = null
 
         db.collection("utilisateurs")
             .document(user.uid)
@@ -90,7 +102,14 @@ class UserViewModel : ViewModel() {
             .addOnSuccessListener {
                 if (auth.currentUser?.uid == user.uid) {
                     profile.value = oldProfile.copy(name = name.trim())
-                    message.value = R.string.profile_saved
+
+                    if (allowUndo) previousName.value = oldProfile.name
+
+                    message.value = if (allowUndo)
+                        R.string.profile_saved
+                    else
+                        R.string.change_undone
+
                     loading.value = false
                     Log.d("Firestore", "Profile updated")
                 }
@@ -104,7 +123,10 @@ class UserViewModel : ViewModel() {
             }
     }
 
-    fun updateCriteria(criteria: SearchCriteria) {
+    fun updateCriteria(
+        criteria: SearchCriteria,
+        allowUndo: Boolean = true
+    ) {
         val user = auth.currentUser ?: return
         val oldProfile = profile.value ?: return
 
@@ -112,6 +134,7 @@ class UserViewModel : ViewModel() {
 
         loading.value = true
         criteriaMessage.value = null
+        previousCriteria.value = null
 
         db.collection("utilisateurs")
             .document(user.uid)
@@ -119,7 +142,14 @@ class UserViewModel : ViewModel() {
             .addOnSuccessListener {
                 if (auth.currentUser?.uid == user.uid) {
                     profile.value = oldProfile.copy(criteria = criteria)
-                    criteriaMessage.value = R.string.criteria_saved
+
+                    if (allowUndo) previousCriteria.value = oldProfile.criteria
+
+                    criteriaMessage.value = if (allowUndo)
+                        R.string.criteria_saved
+                    else
+                        R.string.change_undone
+
                     loading.value = false
                     Log.d("Firestore", "Criteria updated")
                 }
@@ -131,5 +161,112 @@ class UserViewModel : ViewModel() {
                     Log.e("Firestore", "Error updating criteria", e)
                 }
             }
+    }
+
+    fun updateFavorite(
+        userId: String,
+        event: Event,
+        add: Boolean,
+        allowUndo: Boolean = true
+    ) {
+        val user = auth.currentUser ?: return
+        val oldProfile = profile.value ?: return
+
+        if (loading.value ||
+            user.uid != userId ||
+            oldProfile.uid != userId ||
+            event.id == ""
+        ) return
+
+        val favorites = mutableListOf<Event>()
+        var oldFavorite: Event? = null
+
+        for (favorite in oldProfile.favorites) {
+            if (favorite.id == event.id) {
+                oldFavorite = favorite
+            } else {
+                favorites.add(favorite)
+            }
+        }
+
+        if (add && oldFavorite != null) return
+        if (!add && oldFavorite == null) return
+
+        val savedEvent = event.copy(
+            cacheKey = "",
+            localId = 0
+        )
+
+        if (add) favorites.add(savedEvent)
+
+        loading.value = true
+        favoriteMessage.value = null
+        previousFavorite = null
+
+        db.collection("utilisateurs")
+            .document(user.uid)
+            .update("favorites", favorites)
+            .addOnSuccessListener {
+                if (auth.currentUser?.uid == user.uid) {
+                    profile.value = oldProfile.copy(favorites = favorites)
+
+                    if (allowUndo) {
+                        previousFavorite = if (add) savedEvent else oldFavorite
+                        undoFavoriteAdd = !add
+                    }
+
+                    favoriteMessage.value = if (!allowUndo)
+                        R.string.change_undone
+                    else if (add)
+                        R.string.favorite_added
+                    else
+                        R.string.favorite_removed
+
+                    loading.value = false
+                    Log.d("Firestore", "Favorites updated")
+                }
+            }
+            .addOnFailureListener { e ->
+                if (auth.currentUser?.uid == user.uid) {
+                    loading.value = false
+                    favoriteMessage.value = R.string.favorites_error
+                    Log.e("Firestore", "Error updating favorites", e)
+                }
+            }
+    }
+
+    fun finishNameFeedback(undo: Boolean) {
+        val oldName = previousName.value
+
+        message.value = null
+        previousName.value = null
+
+        if (undo && oldName != null) {
+            updateName(oldName, false)
+        }
+    }
+
+    fun finishCriteriaFeedback(undo: Boolean) {
+        val oldCriteria = previousCriteria.value
+
+        criteriaMessage.value = null
+        previousCriteria.value = null
+
+        if (undo && oldCriteria != null) {
+            updateCriteria(oldCriteria, false)
+        }
+    }
+
+    fun finishFavoriteFeedback(undo: Boolean) {
+        val oldEvent = previousFavorite
+        val add = undoFavoriteAdd
+        val userId = profile.value?.uid ?: ""
+
+        favoriteMessage.value = null
+        previousFavorite = null
+
+        if (undo && oldEvent != null) {
+            updateFavorite(userId, oldEvent, add, false)
+        }
     }
 }

@@ -15,12 +15,15 @@ import com.example.evenementsmshgh.firebase.SearchCriteria
 import com.example.evenementsmshgh.firebase.UserViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
+import com.example.evenementsmshgh.components.FeedbackSnackbar
+import com.example.evenementsmshgh.components.appBarColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchCriteriaScreen(
     navController: NavController,
-    viewModel: UserViewModel
+    viewModel: UserViewModel,
+    wideLayout: Boolean
 ) {
     val profile by viewModel.profile.collectAsState()
     val loading by viewModel.loading.collectAsState()
@@ -66,24 +69,51 @@ fun SearchCriteriaScreen(
         "en" to stringResource(R.string.english)
     )
 
+    val previousCriteria by viewModel.previousCriteria.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val feedback = if (!loading) message else null
+    val canEdit = !loading && previousCriteria == null
+
+    FeedbackSnackbar(
+        snackbarHostState,
+        feedback,
+        feedback == R.string.criteria_saved && previousCriteria != null
+    ) { undo ->
+        if (viewModel.criteriaMessage.value == feedback) {
+            viewModel.finishCriteriaFeedback(undo)
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Text(stringResource(R.string.search_criteria))
-                }
+                },
+                colors = appBarColors()
             )
+        },
+
+        snackbarHost = {
+            SnackbarHost(snackbarHostState)
         }
+
     ) { padding ->
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp)
+                .padding(
+                    horizontal = if (wideLayout) 64.dp else 16.dp,
+                    vertical = 16.dp
+                )
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (currentProfile != null) {
+
                 CriteriaDropdown(
                     label = stringResource(R.string.country),
                     value = criteria.countryCode,
@@ -91,7 +121,7 @@ fun SearchCriteriaScreen(
                     onValueChange = {
                         criteria = criteria.copy(countryCode = it)
                     },
-                    enabled = !loading
+                    enabled = canEdit
                 )
 
                 CriteriaDropdown(
@@ -101,7 +131,7 @@ fun SearchCriteriaScreen(
                     onValueChange = {
                         criteria = criteria.copy(classificationName = it)
                     },
-                    enabled = !loading
+                    enabled = canEdit
                 )
 
                 CriteriaDropdown(
@@ -111,7 +141,7 @@ fun SearchCriteriaScreen(
                     onValueChange = {
                         criteria = criteria.copy(locale = it)
                     },
-                    enabled = !loading
+                    enabled = canEdit
                 )
 
                 OutlinedTextField(
@@ -122,7 +152,7 @@ fun SearchCriteriaScreen(
                     label = {
                         Text(stringResource(R.string.city))
                     },
-                    enabled = !loading,
+                    enabled = canEdit,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -133,7 +163,7 @@ fun SearchCriteriaScreen(
                     label = {
                         Text(stringResource(R.string.start_date))
                     },
-                    enabled = !loading,
+                    enabled = canEdit,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -144,7 +174,7 @@ fun SearchCriteriaScreen(
                     label = {
                         Text(stringResource(R.string.end_date))
                     },
-                    enabled = !loading,
+                    enabled = canEdit,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -172,21 +202,12 @@ fun SearchCriteriaScreen(
                             )
                         )
                     },
-                    enabled = !loading && validDates,
+                    enabled = canEdit && validDates,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(stringResource(R.string.save))
                 }
 
-                message?.let {
-                    Text(
-                        text = stringResource(it),
-                        color = if (it == R.string.criteria_error)
-                            MaterialTheme.colorScheme.error
-                        else
-                            MaterialTheme.colorScheme.primary
-                    )
-                }
             } else if (!loading) {
                 Text(stringResource(R.string.profile_error))
 

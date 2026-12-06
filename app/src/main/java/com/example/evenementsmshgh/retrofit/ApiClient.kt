@@ -10,7 +10,10 @@ object ApiClient {
         "https://app.ticketmaster.com/discovery/v2/"
 
     private val retrofit by lazy {
-        val json = Json { ignoreUnknownKeys = true }
+        val json = Json {
+            ignoreUnknownKeys = true
+            coerceInputValues = true
+        }
         Retrofit.Builder()
             .baseUrl(BASE_URL)
             .addConverterFactory(

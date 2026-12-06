@@ -9,7 +9,7 @@ interface ApiService {
         @Query("apikey") apiKey: String,
         @Query("countryCode") countryCode: String = "CA",
         @Query("classificationName") classificationName: String? = null,
-        @Query("locale") locale: String = "*",
+        @Query("locale") locale: String? = "*",
         @Query("city") city: String? = null,
         @Query("startDateTime") startDateTime: String? = null,
         @Query("endDateTime") endDateTime: String? = null,

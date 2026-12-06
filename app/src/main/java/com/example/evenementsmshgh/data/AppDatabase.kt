@@ -23,7 +23,7 @@ abstract class AppDatabase : RoomDatabase() {
                 Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
-                    "event_database"
+                    "event_cache_database"
                 ).build().also { Instance = it }
             }
     }

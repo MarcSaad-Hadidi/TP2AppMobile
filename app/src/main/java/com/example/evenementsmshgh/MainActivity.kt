@@ -21,6 +21,8 @@ import com.example.evenementsmshgh.screens.ProfileScreen
 import com.example.evenementsmshgh.screens.SearchCriteriaScreen
 import com.example.evenementsmshgh.ui.theme.EvenementsMSHGHTheme
 import com.example.evenementsmshgh.viewmodel.EventsViewModel
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import com.example.evenementsmshgh.screens.FavoritesScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,28 +30,40 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
+            val windowSizeClass =
+                currentWindowAdaptiveInfoV2().windowSizeClass
+
+            val wideLayout =
+                windowSizeClass.isWidthAtLeastBreakpoint(600)
+
             EvenementsMSHGHTheme {
-                EventsNav()
+                EventsNav(wideLayout)
             }
         }
     }
 }
 
 @Composable
-fun EventsNav() {
+fun EventsNav(wideLayout: Boolean) {
     val authViewModel: AuthViewModel = viewModel()
     val userViewModel: UserViewModel = viewModel()
 
     val currentUser by authViewModel.currentUser.collectAsState()
+    val viewModel: EventsViewModel = viewModel()
 
     LaunchedEffect(currentUser?.uid) {
-        userViewModel.loadProfile()
+        viewModel.changeUser(currentUser?.uid ?: "")
+
+        if (currentUser == null ||
+            userViewModel.profile.value?.uid != currentUser?.uid
+        ) {
+            userViewModel.loadProfile()
+        }
     }
 
     if (currentUser == null) {
-        AuthScreen(authViewModel)
+        AuthScreen(authViewModel, wideLayout)
     } else {
-        val viewModel: EventsViewModel = viewModel()
         val navController = rememberNavController()
 
         NavHost(
@@ -57,22 +71,60 @@ fun EventsNav() {
             startDestination = "eventsList"
         ) {
             composable("eventsList") {
-                EventsScreen(navController, viewModel)
+                EventsScreen(
+                    navController,
+                    viewModel,
+                    userViewModel,
+                    authViewModel,
+                    wideLayout
+                )
             }
 
             composable("eventDetails") {
-                EventDetailsScreen(navController, viewModel)
+                EventDetailsScreen(
+                    navController,
+                    viewModel,
+                    userViewModel,
+                    authViewModel,
+                    wideLayout
+                )
             }
 
             composable("searchCriteria") {
-                SearchCriteriaScreen(navController, userViewModel)
+                SearchCriteriaScreen(
+                    navController,
+                    userViewModel,
+                    wideLayout
+                )
             }
 
             composable("profile") {
                 ProfileScreen(
                     navController,
                     authViewModel,
-                    userViewModel
+                    userViewModel,
+                    wideLayout
+                )
+            }
+
+            composable("favorites") {
+                FavoritesScreen(
+                    navController,
+                    viewModel,
+                    userViewModel,
+                    authViewModel,
+                    wideLayout
+                )
+            }
+
+            composable("favoriteDetails") {
+                EventDetailsScreen(
+                    navController,
+                    viewModel,
+                    userViewModel,
+                    authViewModel,
+                    wideLayout,
+                    fromFavorites = true
                 )
             }
         }

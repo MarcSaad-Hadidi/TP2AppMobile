@@ -5,7 +5,6 @@ import androidx.room.PrimaryKey
 
 @Entity(tableName = "events")
 data class Event(
-    @PrimaryKey
     val id: String = "",
     val name: String = "",
     val image: String = "",
@@ -23,5 +22,8 @@ data class Event(
     val currency: String = "",
     val saleStartDate: String = "",
     val info: String = "",
-    val url: String = ""
+    val url: String = "",
+    val cacheKey: String = "",
+    @PrimaryKey(autoGenerate = true)
+    val localId: Int = 0
 )

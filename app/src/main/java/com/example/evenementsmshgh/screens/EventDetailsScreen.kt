@@ -14,42 +14,366 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.evenementsmshgh.R
 import com.example.evenementsmshgh.viewmodel.EventsViewModel
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalUriHandler
+import coil3.compose.AsyncImage
+import com.example.evenementsmshgh.components.FeedbackSnackbar
+import com.example.evenementsmshgh.components.appBarColors
+import com.example.evenementsmshgh.data.Event
+import com.example.evenementsmshgh.firebase.AuthViewModel
+import com.example.evenementsmshgh.firebase.UserViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.clickable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EventDetailsScreen(
     navController: NavController,
-    viewModel: EventsViewModel
+    viewModel: EventsViewModel,
+    userViewModel: UserViewModel,
+    authViewModel: AuthViewModel,
+    wideLayout: Boolean,
+    fromFavorites: Boolean = false
 ) {
     val event by viewModel.selectedEvent.collectAsState()
+
+    val savedProfile by userViewModel.profile.collectAsState()
+    val currentUser by authViewModel.currentUser.collectAsState()
+    val loading by userViewModel.loading.collectAsState()
+    val favoriteMessage by userViewModel.favoriteMessage.collectAsState()
+
+    val profile = savedProfile
+
+    var favorite: Event? = null
+
+    if (profile != null && profile.uid == currentUser?.uid) {
+        for (savedEvent in profile.favorites) {
+            if (savedEvent.id == event.id) {
+                favorite = savedEvent
+            }
+        }
+    }
+
+    val isFavorite = favorite != null
+
+    val displayedEvent = if (fromFavorites)
+        favorite
+    else
+        event
+
+    val canAccess = profile != null &&
+            profile.uid == currentUser?.uid
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
+    val linkError = stringResource(R.string.link_error)
+
+    val feedback = if (canAccess && !loading)
+        favoriteMessage
+    else
+        null
+
+    val allowUndo = feedback == R.string.favorite_added ||
+            feedback == R.string.favorite_removed
+
+    FeedbackSnackbar(snackbarHostState, feedback, allowUndo) { undo ->
+        if (userViewModel.favoriteMessage.value == feedback) {
+            userViewModel.finishFavoriteFeedback(undo)
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Text(stringResource(R.string.event_details))
-                }
+                },
+                colors = appBarColors()
             )
+        },
+
+        snackbarHost = {
+            SnackbarHost(snackbarHostState)
         }
+
     ) { padding ->
-        Column(
+
+        LazyColumn(
             modifier = Modifier
+                .fillMaxSize()
                 .padding(padding)
                 .padding(16.dp)
         ) {
-            Button(onClick = { navController.navigateUp() }) {
-                Text(stringResource(R.string.back))
+
+            item {
+                Button(onClick = { navController.navigateUp() }) {
+                    Text(stringResource(R.string.back))
+                }
+            }
+
+            if (profile != null &&
+                canAccess &&
+                displayedEvent != null &&
+                displayedEvent.id != "" &&
+                (fromFavorites ||
+                        displayedEvent.cacheKey == viewModel.cacheKey(profile))
+            ) {
+
+                item {
+                    Button(
+                        onClick = {
+                            userViewModel.updateFavorite(
+                                profile.uid,
+                                displayedEvent,
+                                !isFavorite
+                            )
+                        },
+                        enabled = !loading && !allowUndo,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (isFavorite)
+                                stringResource(R.string.remove_favorite)
+                            else
+                                stringResource(R.string.add_favorite)
+                        )
+                    }
+                }
+
+                item {
+                    EventDetails(displayedEvent, wideLayout) {
+                        try {
+                            uriHandler.openUri(displayedEvent.url)
+                        } catch (e: Exception) {
+                            scope.launch(Dispatchers.Main) {
+                                snackbarHostState.showSnackbar(linkError)
+                            }
+                        }
+                    }
+                }
+
+            } else {
+
+                item {
+                    Text(
+                        if (fromFavorites)
+                            stringResource(R.string.favorite_not_selected)
+                        else
+                            stringResource(R.string.event_not_selected)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EventDetails(
+    event: Event,
+    wideLayout: Boolean,
+    onOpenLink: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = if (event.name != "")
+                event.name
+            else
+                stringResource(R.string.not_available),
+            fontSize = 32.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        if (wideLayout) {
+
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.weight(0.4f)) {
+                    EventImage(event)
+                }
+
+                Box(modifier = Modifier.weight(0.6f)) {
+                    EventInformation(event, onOpenLink)
+                }
+            }
+
+        } else {
+            EventImage(event)
+            EventInformation(event, onOpenLink)
+        }
+    }
+}
+
+@Composable
+fun EventImage(event: Event) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (event.image != "") {
+            AsyncImage(
+                model = event.image,
+                contentDescription = event.name,
+                modifier = Modifier
+                    .size(220.dp)
+                    .padding(12.dp)
+            )
+        } else {
+            Text(stringResource(R.string.no_image))
+        }
+    }
+}
+
+@Composable
+fun EventInformation(
+    event: Event,
+    onOpenLink: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+
+        DetailField(
+            stringResource(R.string.event_date),
+            event.date
+        )
+
+        DetailField(
+            stringResource(R.string.event_time),
+            event.time
+        )
+
+        val status = when (event.status) {
+            "onsale" -> stringResource(R.string.status_onsale)
+            "offsale" -> stringResource(R.string.status_offsale)
+            "canceled" -> stringResource(R.string.status_canceled)
+            "postponed" -> stringResource(R.string.status_postponed)
+            "rescheduled" -> stringResource(R.string.status_rescheduled)
+            else -> event.status
+        }
+
+        DetailField(
+            stringResource(R.string.event_status),
+            status
+        )
+
+        DetailField(
+            stringResource(R.string.category),
+            event.category
+        )
+
+        DetailField(
+            stringResource(R.string.genre),
+            event.genre
+        )
+
+        HorizontalDivider()
+
+        DetailField(
+            stringResource(R.string.venue),
+            event.venue
+        )
+
+        DetailField(
+            stringResource(R.string.address),
+            event.address
+        )
+
+        DetailField(
+            stringResource(R.string.city),
+            event.city
+        )
+
+        DetailField(
+            stringResource(R.string.country),
+            event.country
+        )
+
+        HorizontalDivider()
+
+        val min = event.minPrice
+        val max = event.maxPrice
+
+        var price = when {
+            min != null && max != null ->
+                "$min - $max"
+
+            min != null ->
+                "${stringResource(R.string.from_price)} $min"
+
+            max != null ->
+                "${stringResource(R.string.up_to_price)} $max"
+
+            else -> ""
+        }
+
+        if (price != "" && event.currency != "") {
+            price = "$price ${event.currency}"
+        }
+
+        DetailField(
+            stringResource(R.string.price),
+            price
+        )
+
+        DetailField(
+            stringResource(R.string.sale_start),
+            event.saleStartDate
+        )
+
+        DetailField(
+            stringResource(R.string.event_info),
+            event.info
+        )
+
+        HorizontalDivider()
+
+        if (event.url.startsWith("https://") ||
+            event.url.startsWith("http://")
+        ) {
+            Button(
+                onClick = onOpenLink,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.ticketmaster_link))
             }
 
             Text(
-                text = event.name,
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Bold
+                text = event.url,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clickable { onOpenLink() }
+                    .padding(8.dp)
             )
-
-            Text(text = event.date)
-            Text(text = event.venue)
-            Text(text = event.city)
+        } else {
+            Text(stringResource(R.string.no_ticket_link))
         }
+    }
+}
+
+@Composable
+fun DetailField(
+    label: String,
+    value: String
+) {
+    Column(modifier = Modifier.padding(vertical = 6.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+
+        Text(
+            text = if (value != "")
+                value
+            else
+                stringResource(R.string.not_available)
+        )
     }
 }

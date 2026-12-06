@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
+import androidx.room.Transaction
 
 @Dao
 interface EventDao {
@@ -17,4 +18,16 @@ interface EventDao {
 
     @Query("DELETE FROM events")
     suspend fun deleteAll()
+
+    @Query("DELETE FROM events WHERE cacheKey = :cacheKey")
+    suspend fun deleteByCacheKey(cacheKey: String)
+
+    @Transaction
+    suspend fun replaceEvents(cacheKey: String, events: List<Event>) {
+        deleteByCacheKey(cacheKey)
+
+        for (event in events) {
+            insert(event.copy(cacheKey = cacheKey, localId = 0))
+        }
+    }
 }

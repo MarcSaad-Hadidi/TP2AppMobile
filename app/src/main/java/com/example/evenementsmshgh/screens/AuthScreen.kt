@@ -12,31 +12,54 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.evenementsmshgh.R
 import com.example.evenementsmshgh.firebase.AuthViewModel
+import com.example.evenementsmshgh.components.FeedbackSnackbar
+import com.example.evenementsmshgh.components.appBarColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AuthScreen(viewModel: AuthViewModel) {
-
+fun AuthScreen(
+    viewModel: AuthViewModel,
+    wideLayout: Boolean
+) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
     val error by viewModel.error.collectAsState()
     val loading by viewModel.loading.collectAsState()
 
+    val snackbarHostState = remember { SnackbarHostState() }
+    val currentError = error
+
+    FeedbackSnackbar(snackbarHostState, currentError) {
+        if (viewModel.error.value == currentError) {
+            viewModel.error.value = null
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Text(stringResource(R.string.authentication))
-                }
+                },
+                colors = appBarColors()
             )
+        },
+
+        snackbarHost = {
+            SnackbarHost(snackbarHostState)
         }
+
     ) { padding ->
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp)
+                .padding(
+                    horizontal = if (wideLayout) 64.dp else 16.dp,
+                    vertical = 16.dp
+                )
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -66,7 +89,8 @@ fun AuthScreen(viewModel: AuthViewModel) {
                 onClick = {
                     viewModel.signIn(email.trim(), password)
                 },
-                enabled = !loading && email.isNotBlank() &&
+                enabled = !loading &&
+                        email.isNotBlank() &&
                         password.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -77,7 +101,8 @@ fun AuthScreen(viewModel: AuthViewModel) {
                 onClick = {
                     viewModel.signUp(email.trim(), password)
                 },
-                enabled = !loading && email.isNotBlank() &&
+                enabled = !loading &&
+                        email.isNotBlank() &&
                         password.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -86,13 +111,6 @@ fun AuthScreen(viewModel: AuthViewModel) {
 
             if (loading) {
                 CircularProgressIndicator()
-            }
-
-            error?.let {
-                Text(
-                    text = stringResource(it),
-                    color = MaterialTheme.colorScheme.error
-                )
             }
         }
     }

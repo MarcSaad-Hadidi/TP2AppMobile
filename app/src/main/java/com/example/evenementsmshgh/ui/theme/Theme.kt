@@ -10,17 +10,26 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+    primary = EventLightBlue,
+    secondary = EventLightTeal,
+    tertiary = EventLightAmber,
+    onPrimary = EventDarkBlue,
+    onSecondary = EventDarkTeal,
+    onTertiary = EventAmber
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
+    primary = EventBlue,
+    secondary = EventTeal,
+    tertiary = EventAmber,
+    onPrimary = EventWhite,
+    onSecondary = EventWhite,
+    onTertiary = EventWhite
 
     /* Other default colors to override
     background = Color(0xFFFFFBFE),
@@ -33,11 +42,19 @@ private val LightColorScheme = lightColorScheme(
     */
 )
 
+private val EventShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp)
+)
+
 @Composable
 fun EvenementsMSHGHTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
@@ -53,6 +70,7 @@ fun EvenementsMSHGHTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = Typography,
+        shapes = EventShapes,
         content = content
     )
 }
