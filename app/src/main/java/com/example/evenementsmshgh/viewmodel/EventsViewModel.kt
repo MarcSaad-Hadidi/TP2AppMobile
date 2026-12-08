@@ -78,7 +78,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
         return key
     }
 
-    fun refresh(profile: UserProfile) {
+    fun refresh(profile: UserProfile, onError: (Int) -> Unit = {}) {
         if (loading.value || profile.uid != sessionUid) return
 
         val key = cacheKey(profile)
@@ -88,6 +88,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
 
         if (BuildConfig.TICKETMASTER_API_KEY == "") {
             message.value = R.string.missing_api_key
+            onError(R.string.missing_api_key)
             return
         }
 
@@ -113,6 +114,11 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                 message.value = R.string.events_error
             } finally {
                 loading.value = false
+            }
+            if (sessionUid == profile.uid &&
+                message.value == R.string.events_error
+            ) {
+                onError(R.string.events_error)
             }
         }
     }

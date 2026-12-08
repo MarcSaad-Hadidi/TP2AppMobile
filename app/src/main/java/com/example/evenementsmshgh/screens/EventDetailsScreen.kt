@@ -25,7 +25,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalUriHandler
 import coil3.compose.AsyncImage
-import com.example.evenementsmshgh.components.FeedbackSnackbar
 import com.example.evenementsmshgh.components.appBarColors
 import com.example.evenementsmshgh.data.Event
 import com.example.evenementsmshgh.firebase.AuthViewModel
@@ -33,6 +32,9 @@ import com.example.evenementsmshgh.firebase.UserViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.example.evenementsmshgh.components.showUndoSnackbar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,7 +51,6 @@ fun EventDetailsScreen(
     val savedProfile by userViewModel.profile.collectAsState()
     val currentUser by authViewModel.currentUser.collectAsState()
     val loading by userViewModel.loading.collectAsState()
-    val favoriteMessage by userViewModel.favoriteMessage.collectAsState()
 
     val profile = savedProfile
 
@@ -78,19 +79,12 @@ fun EventDetailsScreen(
     val uriHandler = LocalUriHandler.current
     val linkError = stringResource(R.string.link_error)
 
-    val feedback = if (canAccess && !loading)
-        favoriteMessage
-    else
-        null
-
-    val allowUndo = feedback == R.string.favorite_added ||
-            feedback == R.string.favorite_removed
-
-    FeedbackSnackbar(snackbarHostState, feedback, allowUndo) { undo ->
-        if (userViewModel.favoriteMessage.value == feedback) {
-            userViewModel.finishFavoriteFeedback(undo)
-        }
-    }
+    val addedText = stringResource(R.string.favorite_added)
+    val removedText = stringResource(R.string.favorite_removed)
+    val errorText = stringResource(R.string.favorites_error)
+    val undoLabel = stringResource(R.string.undo)
+    val undoneText = stringResource(R.string.change_undone)
+    var feedbackPending by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -132,13 +126,51 @@ fun EventDetailsScreen(
                 item {
                     Button(
                         onClick = {
+                            val userId = profile.uid
+                            val add = !isFavorite
+                            val oldEvent = favorite ?: displayedEvent
+                            feedbackPending = true
+
                             userViewModel.updateFavorite(
-                                profile.uid,
+                                userId,
                                 displayedEvent,
-                                !isFavorite
-                            )
+                                add
+                            ) { success ->
+                                scope.launch(Dispatchers.Main) {
+                                    if (success) {
+                                        val text = if (add)
+                                            addedText
+                                        else
+                                            removedText
+
+                                        val undo = showUndoSnackbar(
+                                            snackbarHostState,
+                                            text,
+                                            undoLabel
+                                        )
+
+                                        if (undo && userViewModel.auth.currentUser?.uid == userId) {
+                                            userViewModel.updateFavorite(
+                                                userId,
+                                                oldEvent,
+                                                !add
+                                            ) { restored ->
+                                                scope.launch(Dispatchers.Main) {
+                                                    snackbarHostState.showSnackbar(
+                                                        if (restored) undoneText else errorText
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        snackbarHostState.showSnackbar(errorText)
+                                    }
+
+                                    feedbackPending = false
+                                }
+                            }
                         },
-                        enabled = !loading && !allowUndo,
+                        enabled = !loading && !feedbackPending,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(

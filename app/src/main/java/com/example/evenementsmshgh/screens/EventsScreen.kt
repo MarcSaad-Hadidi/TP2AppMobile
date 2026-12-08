@@ -28,10 +28,12 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.remember
 import com.example.evenementsmshgh.components.CriteriaDropdown
 import com.example.evenementsmshgh.components.EventListItem
-import com.example.evenementsmshgh.components.FeedbackSnackbar
 import com.example.evenementsmshgh.components.appBarColors
 import com.example.evenementsmshgh.firebase.AuthViewModel
 import com.example.evenementsmshgh.firebase.UserViewModel
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,20 +87,10 @@ fun EventsScreen(
         else
             null
 
-    val errorMessage = if (currentMessage == R.string.no_events)
-        null
-    else
-        currentMessage
-
     val snackbarHostState = remember { SnackbarHostState() }
-
-    FeedbackSnackbar(snackbarHostState, errorMessage) {
-        if (viewModel.requestCacheKey.value == key &&
-            viewModel.message.value == errorMessage
-        ) {
-            viewModel.message.value = null
-        }
-    }
+    val scope = rememberCoroutineScope()
+    val missingKeyText = stringResource(R.string.missing_api_key)
+    val eventsErrorText = stringResource(R.string.events_error)
 
     Scaffold(
         topBar = {
@@ -155,7 +147,16 @@ fun EventsScreen(
             ) {
                 FloatingActionButton(
                     onClick = {
-                        viewModel.refresh(currentProfile)
+                        viewModel.refresh(currentProfile) { errorId ->
+                            scope.launch(Dispatchers.Main) {
+                                val text = if (errorId == R.string.missing_api_key)
+                                    missingKeyText
+                                else
+                                    eventsErrorText
+
+                                snackbarHostState.showSnackbar(text)
+                            }
+                        }
                     }
                 ) {
                     Icon(

@@ -7,9 +7,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.res.stringResource
-import com.example.evenementsmshgh.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -19,37 +16,20 @@ fun appBarColors() = TopAppBarDefaults.topAppBarColors(
     actionIconContentColor = MaterialTheme.colorScheme.onPrimary
 )
 
-@Composable
-fun FeedbackSnackbar(
+suspend fun showUndoSnackbar(
     snackbarHostState: SnackbarHostState,
-    message: Int?,
-    allowUndo: Boolean = false,
-    onResult: (Boolean) -> Unit
-) {
-    val text = if (message != null)
-        stringResource(message)
-    else
-        ""
+    message: String,
+    undoLabel: String
+): Boolean {
+    val result = snackbarHostState.showSnackbar(
+        message = message,
+        actionLabel = undoLabel,
+        withDismissAction = true,
+        duration = SnackbarDuration.Long
+    )
 
-    val undoLabel = stringResource(R.string.undo)
-
-    LaunchedEffect(message, allowUndo) {
-        if (message != null) {
-            val result = if (allowUndo) {
-                snackbarHostState.showSnackbar(
-                    message = text,
-                    actionLabel = undoLabel,
-                    withDismissAction = true,
-                    duration = SnackbarDuration.Indefinite
-                )
-            } else {
-                snackbarHostState.showSnackbar(text)
-            }
-
-            when (result) {
-                SnackbarResult.ActionPerformed -> onResult(true)
-                SnackbarResult.Dismissed -> onResult(false)
-            }
-        }
+    return when (result) {
+        SnackbarResult.ActionPerformed -> true
+        SnackbarResult.Dismissed -> false
     }
 }

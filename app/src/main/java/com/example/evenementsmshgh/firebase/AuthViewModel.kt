@@ -16,7 +16,11 @@ class AuthViewModel : ViewModel() {
     val error = MutableStateFlow<Int?>(null)
     val loading = MutableStateFlow(false)
 
-    fun signUp(email: String, password: String) {
+    fun signUp(
+        email: String,
+        password: String,
+        onError: () -> Unit = {}
+    ) {
         if (loading.value) return
 
         error.value = null
@@ -32,10 +36,15 @@ class AuthViewModel : ViewModel() {
                 error.value = R.string.signup_error
                 loading.value = false
                 Log.e("Auth", "Sign-up failed", e)
+                onError()
             }
     }
 
-    fun signIn(email: String, password: String) {
+    fun signIn(
+        email: String,
+        password: String,
+        onError: () -> Unit = {}
+    ) {
         if (loading.value) return
 
         error.value = null
@@ -51,6 +60,7 @@ class AuthViewModel : ViewModel() {
                 error.value = R.string.signin_error
                 loading.value = false
                 Log.e("Auth", "Sign-in failed", e)
+                onError()
             }
     }
 

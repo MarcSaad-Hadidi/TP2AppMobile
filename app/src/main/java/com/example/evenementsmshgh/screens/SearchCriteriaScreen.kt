@@ -15,8 +15,10 @@ import com.example.evenementsmshgh.firebase.SearchCriteria
 import com.example.evenementsmshgh.firebase.UserViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
-import com.example.evenementsmshgh.components.FeedbackSnackbar
 import com.example.evenementsmshgh.components.appBarColors
+import com.example.evenementsmshgh.components.showUndoSnackbar
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,7 +29,6 @@ fun SearchCriteriaScreen(
 ) {
     val profile by viewModel.profile.collectAsState()
     val loading by viewModel.loading.collectAsState()
-    val message by viewModel.criteriaMessage.collectAsState()
 
     val currentProfile = profile?.takeIf {
         it.uid == viewModel.auth.currentUser?.uid
@@ -69,21 +70,15 @@ fun SearchCriteriaScreen(
         "en" to stringResource(R.string.english)
     )
 
-    val previousCriteria by viewModel.previousCriteria.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val savedText = stringResource(R.string.criteria_saved)
+    val errorText = stringResource(R.string.criteria_error)
+    val undoLabel = stringResource(R.string.undo)
+    val undoneText = stringResource(R.string.change_undone)
+    var feedbackPending by remember { mutableStateOf(false) }
 
-    val feedback = if (!loading) message else null
-    val canEdit = !loading && previousCriteria == null
-
-    FeedbackSnackbar(
-        snackbarHostState,
-        feedback,
-        feedback == R.string.criteria_saved && previousCriteria != null
-    ) { undo ->
-        if (viewModel.criteriaMessage.value == feedback) {
-            viewModel.finishCriteriaFeedback(undo)
-        }
-    }
+    val canEdit = !loading && !feedbackPending
 
     Scaffold(
         topBar = {
@@ -188,6 +183,10 @@ fun SearchCriteriaScreen(
 
                 Button(
                     onClick = {
+                        val oldCriteria = currentProfile.criteria
+                        val userId = currentProfile.uid
+                        feedbackPending = true
+
                         viewModel.updateCriteria(
                             criteria.copy(
                                 city = criteria.city.trim(),
@@ -200,7 +199,31 @@ fun SearchCriteriaScreen(
                                 else
                                     "${endDate}T23:59:59Z"
                             )
-                        )
+                        ) { success ->
+                            scope.launch(Dispatchers.Main) {
+                                if (success) {
+                                    val undo = showUndoSnackbar(
+                                        snackbarHostState,
+                                        savedText,
+                                        undoLabel
+                                    )
+
+                                    if (undo && viewModel.auth.currentUser?.uid == userId) {
+                                        viewModel.updateCriteria(oldCriteria) { restored ->
+                                            scope.launch(Dispatchers.Main) {
+                                                snackbarHostState.showSnackbar(
+                                                    if (restored) undoneText else errorText
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    snackbarHostState.showSnackbar(errorText)
+                                }
+
+                                feedbackPending = false
+                            }
+                        }
                     },
                     enabled = canEdit && validDates,
                     modifier = Modifier.fillMaxWidth()

@@ -18,22 +18,11 @@ class UserViewModel : ViewModel() {
     val loading = MutableStateFlow(false)
     val message = MutableStateFlow<Int?>(null)
     val criteriaMessage = MutableStateFlow<Int?>(null)
-
-    val previousName = MutableStateFlow<String?>(null)
-    val previousCriteria = MutableStateFlow<SearchCriteria?>(null)
-    val favoriteMessage = MutableStateFlow<Int?>(null)
-    private var previousFavorite: Event? = null
-    private var undoFavoriteAdd = false
-
     fun loadProfile() {
         profile.value = null
         message.value = null
         criteriaMessage.value = null
         loading.value = false
-        previousName.value = null
-        previousCriteria.value = null
-        favoriteMessage.value = null
-        previousFavorite = null
 
         val user = auth.currentUser ?: return
 
@@ -86,15 +75,19 @@ class UserViewModel : ViewModel() {
             }
     }
 
-    fun updateName(name: String, allowUndo: Boolean = true) {
-        val user = auth.currentUser ?: return
-        val oldProfile = profile.value ?: return
+    fun updateName(name: String, onResult: (Boolean) -> Unit = {}) {
+        val user = auth.currentUser
+        val oldProfile = profile.value
 
-        if (loading.value || oldProfile.uid != user.uid) return
+        if (user == null || oldProfile == null ||
+            loading.value || oldProfile.uid != user.uid
+        ) {
+            onResult(false)
+            return
+        }
 
         loading.value = true
         message.value = null
-        previousName.value = null
 
         db.collection("utilisateurs")
             .document(user.uid)
@@ -102,16 +95,10 @@ class UserViewModel : ViewModel() {
             .addOnSuccessListener {
                 if (auth.currentUser?.uid == user.uid) {
                     profile.value = oldProfile.copy(name = name.trim())
-
-                    if (allowUndo) previousName.value = oldProfile.name
-
-                    message.value = if (allowUndo)
-                        R.string.profile_saved
-                    else
-                        R.string.change_undone
-
+                    message.value = R.string.profile_saved
                     loading.value = false
                     Log.d("Firestore", "Profile updated")
+                    onResult(true)
                 }
             }
             .addOnFailureListener { e ->
@@ -119,22 +106,27 @@ class UserViewModel : ViewModel() {
                     loading.value = false
                     message.value = R.string.profile_error
                     Log.e("Firestore", "Error updating profile", e)
+                    onResult(false)
                 }
             }
     }
 
     fun updateCriteria(
         criteria: SearchCriteria,
-        allowUndo: Boolean = true
+        onResult: (Boolean) -> Unit = {}
     ) {
-        val user = auth.currentUser ?: return
-        val oldProfile = profile.value ?: return
+        val user = auth.currentUser
+        val oldProfile = profile.value
 
-        if (loading.value || oldProfile.uid != user.uid) return
+        if (user == null || oldProfile == null ||
+            loading.value || oldProfile.uid != user.uid
+        ) {
+            onResult(false)
+            return
+        }
 
         loading.value = true
         criteriaMessage.value = null
-        previousCriteria.value = null
 
         db.collection("utilisateurs")
             .document(user.uid)
@@ -142,16 +134,10 @@ class UserViewModel : ViewModel() {
             .addOnSuccessListener {
                 if (auth.currentUser?.uid == user.uid) {
                     profile.value = oldProfile.copy(criteria = criteria)
-
-                    if (allowUndo) previousCriteria.value = oldProfile.criteria
-
-                    criteriaMessage.value = if (allowUndo)
-                        R.string.criteria_saved
-                    else
-                        R.string.change_undone
-
+                    criteriaMessage.value = R.string.criteria_saved
                     loading.value = false
                     Log.d("Firestore", "Criteria updated")
+                    onResult(true)
                 }
             }
             .addOnFailureListener { e ->
@@ -159,6 +145,7 @@ class UserViewModel : ViewModel() {
                     criteriaMessage.value = R.string.criteria_error
                     loading.value = false
                     Log.e("Firestore", "Error updating criteria", e)
+                    onResult(false)
                 }
             }
     }
@@ -167,16 +154,18 @@ class UserViewModel : ViewModel() {
         userId: String,
         event: Event,
         add: Boolean,
-        allowUndo: Boolean = true
+        onResult: (Boolean) -> Unit = {}
     ) {
-        val user = auth.currentUser ?: return
-        val oldProfile = profile.value ?: return
+        val user = auth.currentUser
+        val oldProfile = profile.value
 
-        if (loading.value ||
-            user.uid != userId ||
-            oldProfile.uid != userId ||
-            event.id == ""
-        ) return
+        if (user == null || oldProfile == null ||
+            loading.value || user.uid != userId ||
+            oldProfile.uid != userId || event.id == ""
+        ) {
+            onResult(false)
+            return
+        }
 
         val favorites = mutableListOf<Event>()
         var oldFavorite: Event? = null
@@ -189,19 +178,18 @@ class UserViewModel : ViewModel() {
             }
         }
 
-        if (add && oldFavorite != null) return
-        if (!add && oldFavorite == null) return
+        if ((add && oldFavorite != null) ||
+            (!add && oldFavorite == null)
+        ) {
+            onResult(false)
+            return
+        }
 
-        val savedEvent = event.copy(
-            cacheKey = "",
-            localId = 0
-        )
+        val savedEvent = event.copy(cacheKey = "", localId = 0)
 
         if (add) favorites.add(savedEvent)
 
         loading.value = true
-        favoriteMessage.value = null
-        previousFavorite = null
 
         db.collection("utilisateurs")
             .document(user.uid)
@@ -209,64 +197,17 @@ class UserViewModel : ViewModel() {
             .addOnSuccessListener {
                 if (auth.currentUser?.uid == user.uid) {
                     profile.value = oldProfile.copy(favorites = favorites)
-
-                    if (allowUndo) {
-                        previousFavorite = if (add) savedEvent else oldFavorite
-                        undoFavoriteAdd = !add
-                    }
-
-                    favoriteMessage.value = if (!allowUndo)
-                        R.string.change_undone
-                    else if (add)
-                        R.string.favorite_added
-                    else
-                        R.string.favorite_removed
-
                     loading.value = false
                     Log.d("Firestore", "Favorites updated")
+                    onResult(true)
                 }
             }
             .addOnFailureListener { e ->
                 if (auth.currentUser?.uid == user.uid) {
                     loading.value = false
-                    favoriteMessage.value = R.string.favorites_error
                     Log.e("Firestore", "Error updating favorites", e)
+                    onResult(false)
                 }
             }
-    }
-
-    fun finishNameFeedback(undo: Boolean) {
-        val oldName = previousName.value
-
-        message.value = null
-        previousName.value = null
-
-        if (undo && oldName != null) {
-            updateName(oldName, false)
-        }
-    }
-
-    fun finishCriteriaFeedback(undo: Boolean) {
-        val oldCriteria = previousCriteria.value
-
-        criteriaMessage.value = null
-        previousCriteria.value = null
-
-        if (undo && oldCriteria != null) {
-            updateCriteria(oldCriteria, false)
-        }
-    }
-
-    fun finishFavoriteFeedback(undo: Boolean) {
-        val oldEvent = previousFavorite
-        val add = undoFavoriteAdd
-        val userId = profile.value?.uid ?: ""
-
-        favoriteMessage.value = null
-        previousFavorite = null
-
-        if (undo && oldEvent != null) {
-            updateFavorite(userId, oldEvent, add, false)
-        }
     }
 }

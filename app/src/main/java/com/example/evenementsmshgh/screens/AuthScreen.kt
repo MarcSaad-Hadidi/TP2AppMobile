@@ -12,8 +12,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.evenementsmshgh.R
 import com.example.evenementsmshgh.firebase.AuthViewModel
-import com.example.evenementsmshgh.components.FeedbackSnackbar
 import com.example.evenementsmshgh.components.appBarColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -24,17 +25,13 @@ fun AuthScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
-    val error by viewModel.error.collectAsState()
     val loading by viewModel.loading.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val currentError = error
 
-    FeedbackSnackbar(snackbarHostState, currentError) {
-        if (viewModel.error.value == currentError) {
-            viewModel.error.value = null
-        }
-    }
+    val scope = rememberCoroutineScope()
+    val signInError = stringResource(R.string.signin_error)
+    val signUpError = stringResource(R.string.signup_error)
 
     Scaffold(
         topBar = {
@@ -87,7 +84,11 @@ fun AuthScreen(
 
             Button(
                 onClick = {
-                    viewModel.signIn(email.trim(), password)
+                    viewModel.signIn(email.trim(), password) {
+                        scope.launch(Dispatchers.Main) {
+                            snackbarHostState.showSnackbar(signInError)
+                        }
+                    }
                 },
                 enabled = !loading &&
                         email.isNotBlank() &&
@@ -99,7 +100,11 @@ fun AuthScreen(
 
             OutlinedButton(
                 onClick = {
-                    viewModel.signUp(email.trim(), password)
+                    viewModel.signUp(email.trim(), password) {
+                        scope.launch(Dispatchers.Main) {
+                            snackbarHostState.showSnackbar(signUpError)
+                        }
+                    }
                 },
                 enabled = !loading &&
                         email.isNotBlank() &&

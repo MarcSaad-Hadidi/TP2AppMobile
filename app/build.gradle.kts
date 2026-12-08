@@ -61,6 +61,7 @@ dependencies {
     implementation("androidx.room:room-ktx:2.8.5")
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.androidx.material3)
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
     implementation(libs.googleid)

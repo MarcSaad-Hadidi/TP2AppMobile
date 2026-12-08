@@ -12,8 +12,10 @@ import androidx.navigation.NavController
 import com.example.evenementsmshgh.R
 import com.example.evenementsmshgh.firebase.AuthViewModel
 import com.example.evenementsmshgh.firebase.UserViewModel
-import com.example.evenementsmshgh.components.FeedbackSnackbar
 import com.example.evenementsmshgh.components.appBarColors
+import com.example.evenementsmshgh.components.showUndoSnackbar
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,7 +28,6 @@ fun ProfileScreen(
     val currentUser by authViewModel.currentUser.collectAsState()
     val profile by userViewModel.profile.collectAsState()
     val loading by userViewModel.loading.collectAsState()
-    val message by userViewModel.message.collectAsState()
 
     val currentProfile = profile?.takeIf {
         it.uid == currentUser?.uid
@@ -36,24 +37,15 @@ fun ProfileScreen(
         mutableStateOf(currentProfile?.name.orEmpty())
     }
 
-    val previousName by userViewModel.previousName.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val savedText = stringResource(R.string.profile_saved)
+    val errorText = stringResource(R.string.profile_error)
+    val undoLabel = stringResource(R.string.undo)
+    val undoneText = stringResource(R.string.change_undone)
+    var feedbackPending by remember { mutableStateOf(false) }
 
-    val feedback = if (!loading) message else null
-
-    val canEdit = !loading &&
-            currentProfile != null &&
-            previousName == null
-
-    FeedbackSnackbar(
-        snackbarHostState,
-        feedback,
-        feedback == R.string.profile_saved && previousName != null
-    ) { undo ->
-        if (userViewModel.message.value == feedback) {
-            userViewModel.finishNameFeedback(undo)
-        }
-    }
+    val canEdit = !loading && currentProfile != null && !feedbackPending
 
     Scaffold(
         topBar = {
@@ -98,7 +90,37 @@ fun ProfileScreen(
 
             Button(
                 onClick = {
-                    userViewModel.updateName(name)
+                    if (currentProfile != null) {
+                        val oldName = currentProfile.name
+                        val userId = currentProfile.uid
+                        feedbackPending = true
+
+                        userViewModel.updateName(name) { success ->
+                            scope.launch(Dispatchers.Main) {
+                                if (success) {
+                                    val undo = showUndoSnackbar(
+                                        snackbarHostState,
+                                        savedText,
+                                        undoLabel
+                                    )
+
+                                    if (undo && userViewModel.auth.currentUser?.uid == userId) {
+                                        userViewModel.updateName(oldName) { restored ->
+                                            scope.launch(Dispatchers.Main) {
+                                                snackbarHostState.showSnackbar(
+                                                    if (restored) undoneText else errorText
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    snackbarHostState.showSnackbar(errorText)
+                                }
+
+                                feedbackPending = false
+                            }
+                        }
+                    }
                 },
                 enabled = canEdit && name.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
@@ -111,6 +133,8 @@ fun ProfileScreen(
             }
 
             if (!loading && currentProfile == null) {
+                Text(stringResource(R.string.profile_error))
+
                 Button(onClick = { userViewModel.loadProfile() }) {
                     Text(stringResource(R.string.retry))
                 }
